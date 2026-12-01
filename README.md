@@ -165,7 +165,7 @@ $ sudo werft update notepad
 
 An automatic update stops at this point and leaves a note in the journal. `werft audit .` runs the same check in a project directory, for example in CI.
 
-This is a pattern check, not an antivirus. It catches the sloppy and the common; a carefully written backdoor gets past it. The real protections are the ones werft had anyway: only tags or commits you pushed are installed, changed commands are shown before they run, and `verify_signature` refuses tags that were not signed by you.
+This is a pattern check and catches the sloppy and the common. A carefully written backdoor gets past it. The real protections are the ones werft had anyway: only tags or commits you pushed are installed, changed commands are shown before they run, and `verify_signature` refuses tags that were not signed by you.
 
 ## Updating on a schedule
 
