@@ -164,18 +164,35 @@ func (Screen) Start(c Context) error {
 	if err != nil {
 		return err
 	}
+	rc, err := writeScreenRC()
+	if err != nil {
+		return err
+	}
 	name := SessionName(c)
-	if _, err := screen(c, "-dmS", name, "-L", "-Logfile", log, "sh", "-c", script); err != nil {
+	if _, err := screen(c, "-c", rc, "-dmS", name, "-L", "-Logfile", log, "sh", "-c", script); err != nil {
 		return err
 	}
 	time.Sleep(ScreenStartWait)
-	id := sessionID(c)
-	if id == "" {
+	if sessionID(c) == "" {
 		return fmt.Errorf("the screen session %s ended right away, see werft logs %s", name, c.App)
 	}
-	// Without this screen writes the log only every 10 seconds.
-	screen(c, "-S", id, "-X", "logfile", "flush", "1")
 	return nil
+}
+
+// screenRC replaces ~/.screenrc for werft's sessions. The flush has to be set
+// before the session starts; set later with -X, the first 10 second timer
+// still runs and the first lines show up late.
+const screenRC = "# Written by werft for its screen sessions.\nlogfile flush 1\n"
+
+func writeScreenRC() (string, error) {
+	path := filepath.Join(ScreenLogDir, ".screenrc")
+	if old, err := os.ReadFile(path); err == nil && string(old) == screenRC {
+		return path, nil
+	}
+	if err := os.WriteFile(path, []byte(screenRC), 0o644); err != nil {
+		return "", err
+	}
+	return path, os.Chmod(path, 0o644)
 }
 
 // Stop ends the session and then everything that was started in it, also
