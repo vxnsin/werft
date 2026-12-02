@@ -186,9 +186,25 @@ func (m *Manifest) Validate() []Problem {
 		}
 	case "compose":
 		checkRel(add, "runtime.compose.file", m.Runtime.Compose.File)
+	case "screen":
+		sc := m.Runtime.Screen
+		switch sc.Restart {
+		case "no", "always", "on-failure":
+		default:
+			add("runtime.screen.restart", "%q: use no, always or on-failure", sc.Restart)
+		}
+		if sc.RestartSec < 0 {
+			add("runtime.screen.restart_sec", "may not be negative")
+		}
+		if sc.Session != "" && !nameRe.MatchString(sc.Session) {
+			add("runtime.screen.session", "%q: only a-z, 0-9 and -", sc.Session)
+		}
+		if sc.User != "" && !nameRe.MatchString(sc.User) {
+			add("runtime.screen.user", "%q: only a-z, 0-9 and -", sc.User)
+		}
 	case "none":
 	default:
-		add("runtime.type", "%q: use systemd, compose or none", m.Runtime.Type)
+		add("runtime.type", "%q: use systemd, compose, screen or none", m.Runtime.Type)
 	}
 
 	if h := m.Health; h != nil {

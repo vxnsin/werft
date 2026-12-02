@@ -31,6 +31,14 @@ func Collect(m *manifest.Manifest, r Reader) []Source {
 		add(fmt.Sprintf("werft.yml update.steps[%d]", i), s.Run)
 	}
 	add("werft.yml runtime.systemd.exec", m.Runtime.Systemd.Exec)
+	if m.Runtime.Type == "screen" {
+		add("werft.yml runtime.screen.exec", m.Runtime.Screen.Exec)
+		if f := manifest.StartScript(m.Runtime.Screen.Exec); f != "" {
+			if b, err := r.ReadFile(f); err == nil {
+				add(f, string(b))
+			}
+		}
+	}
 	if m.Health != nil {
 		add("werft.yml health.cmd", m.Health.Cmd)
 	}

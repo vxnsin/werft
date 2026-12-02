@@ -1,0 +1,37 @@
+# A Node app that is started by its own start.sh in a screen session.
+# On the server: screen -r shop attaches, Ctrl-a d detaches again.
+schema: 1
+name: shop
+description: Shop backend in a screen session
+
+source:
+  channel: branch
+  branch: main
+
+questions:
+  - id: port
+    prompt: Which port should the shop listen on?
+    type: port
+    default: 3000
+
+config:
+  env_file: /etc/shop/.env
+
+shared: [data]
+
+install:
+  - npm ci
+  - npm run build
+
+update:
+  backup:
+    paths: [/etc/shop, "{{ .werft_shared }}/data"]
+
+runtime:
+  type: screen
+  screen:
+    exec: ./start.sh
+    restart: on-failure
+
+health:
+  http: http://localhost:{{ .port }}/health

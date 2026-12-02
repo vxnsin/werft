@@ -119,7 +119,7 @@ Besides the answers, all templates as well as `exec`, `health` and `backup.paths
 | `{{ .werft_current }}` | `/opt/werft/<name>/current` |
 | `{{ .werft_shared }}` | `/opt/werft/<name>/shared` |
 
-If the service runs as its own user (`runtime.systemd.user`), that user's group may read the `.env` file and the templates.
+If the service runs as its own user (`runtime.systemd.user` or `runtime.screen.user`), that user's group may read the `.env` file and the templates.
 
 ## shared
 
@@ -178,9 +178,37 @@ runtime:
 |---|---|
 | `systemd` | werft writes `/etc/systemd/system/<name>.service` and starts the service. Relative paths in `exec` start at the release directory. `user` is created as a system user if it does not exist and owns `shared/`. |
 | `compose` | `docker compose -p <name> -f <release>/<file> up -d`. `pull: true` pulls new images first, `build: true` builds. The `.env` file is passed as `--env-file`. |
+| `screen` | The start command runs in a detached screen session. See below. |
 | `none` | werft starts nothing. For tools, static sites or things that run some other way. |
 
 With compose, relative bind mounts like `./data:/data` point into the release directory. Anything that has to stay belongs in a named volume or in `shared`.
+
+### screen
+
+```yaml
+runtime:
+  type: screen
+  screen:
+    exec: ./start.sh
+    session: shop
+    user: shop
+    restart: on-failure
+    restart_sec: 5
+```
+
+| Field | Default | |
+|---|---|---|
+| `exec` | `./start.sh` | runs with `sh` in `current`, after the `.env` file has been loaded |
+| `session` | `name` | name of the session, so `screen -r shop` attaches to it |
+| `user` | root | the session runs as this user, created when needed; it owns `shared/` and may read the `.env` file |
+| `restart` | `on-failure` | `always`, `on-failure` (only after an exit code other than 0) or `no` |
+| `restart_sec` | `5` | seconds between a crash and the next start |
+
+The start command has to stay in the foreground. A `start.sh` that puts the app in the background with `&` or `nohup` and exits looks like a finished program to werft.
+
+The output goes to `/var/log/werft/<session>.log`, which `werft logs` shows. Above 10 MB the file is moved to `.log.1` on the next start. `werft stop` ends the session and then every process that was started in it, including ones that ignore the hangup.
+
+There is no systemd unit that would bring the session back after a reboot. werft writes `/etc/cron.d/werft` instead, with an `@reboot` line and a check every five minutes. Both run `werft boot`, which starts every screen app that is not running. An app stopped with `werft stop` stays stopped until `werft start`.
 
 ## health
 

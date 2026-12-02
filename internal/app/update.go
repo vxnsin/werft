@@ -244,9 +244,13 @@ func (w *Werft) Update(name string, o UpdateOptions) error {
 	a.Answers, a.Secrets, a.Migrations = plain, secret, applied
 	a.Channel, a.Runtime = newM.Source.Channel, newM.Runtime.Type
 	a.Warden = w.held
+	if newM.Update.Restart == "always" {
+		a.Stopped = false
+	}
 	if err := w.Store.Save(a); err != nil {
 		return err
 	}
+	w.syncCronWarn()
 
 	if err := w.Layout.Prune(name, newM.Update.KeepReleases, version, previous); err != nil {
 		w.UI.Warn("old releases not removed: %v", err)
@@ -352,6 +356,9 @@ func (w *Werft) commandChanges(name, oldVersion string, oldM, newM *manifest.Man
 	diffSteps("update.steps", oldM.Update.Steps, newM.Update.Steps)
 	if oldM.Runtime.Systemd.Exec != newM.Runtime.Systemd.Exec && newM.Runtime.Type == "systemd" {
 		out = append(out, "~ runtime.systemd.exec: "+newM.Runtime.Systemd.Exec)
+	}
+	if oldM.Runtime.Screen.Exec != newM.Runtime.Screen.Exec && newM.Runtime.Type == "screen" {
+		out = append(out, "~ runtime.screen.exec: "+newM.Runtime.Screen.Exec)
 	}
 	if oldM.Health != nil && newM.Health != nil && oldM.Health.Cmd != newM.Health.Cmd && newM.Health.Cmd != "" {
 		out = append(out, "~ health.cmd: "+newM.Health.Cmd)

@@ -62,7 +62,7 @@ curl -fsSL https://raw.githubusercontent.com/vxnsin/werft/main/install.sh | sudo
 
 The script downloads the matching binary from the releases (amd64 or arm64), checks the checksum and puts it into `/usr/local/bin`. With Go installed, `go install github.com/vxnsin/werft/cmd/werft@latest` works too.
 
-On the server werft needs git, systemd for services and automatic updates, and Docker for compose projects.
+On the server werft needs git, and depending on how the apps run: systemd for services, Docker for compose projects, screen and cron for `runtime: screen`. Automatic updates use a systemd timer or cron.
 
 ## Preparing a project
 
@@ -120,7 +120,9 @@ werft start | stop | restart <name>
 werft logs <name> [-f]
 werft backups <name>
 werft uninstall <name> [--keep-data]
-werft auto [set <name...> --at 02:00 | off <name...> | list]
+werft auto [set <name...> --at 02:00 [--via cron] | off <name...> | list]
+werft boot
+werft cron
 werft track <dir> [--after cmd] [--restart unit]
 werft untrack <name>
 werft init
@@ -178,6 +180,7 @@ $ sudo werft auto
    3) dotfiles             off
 
   Which apps? Numbers like 1,3 or all: all
+  Through cron or a systemd timer? cron or systemd [systemd]:
   When? A time like 02:00, a systemd calendar like Mon..Fri 04:00, or off [02:00]:
   How far may releases jump on their own? patch, minor or major [patch]:
 
@@ -186,7 +189,14 @@ $ sudo werft auto
   auto       dotfiles                     *-*-* 02:00
 ```
 
-Without questions: `werft auto set notepad wiki --at 02:00`, `werft auto off all`, `werft auto list`. Every app gets its own systemd timer. The policy limits how far a release may jump on its own: `patch` goes from 1.4.2 to 1.4.3 but never to 1.5.0. An automatic update stops when commands in `werft.yml` changed and leaves a note in the journal instead.
+Without questions: `werft auto set notepad wiki --at 02:00`, `werft auto off all`, `werft auto list`. Every app gets its own systemd timer, or with `--via cron` a line in `/etc/cron.d/werft`:
+
+```sh
+sudo werft auto set shop --at 03:30 --via cron
+sudo werft auto set wiki --at "0 4 * * 1-5" --via cron
+```
+
+With cron the schedule is a time or a cron expression, and the output reaches the journal through `logger` under `werft-auto-<name>`. Once one app updates through cron, cron is the default for the next ones. werft writes the file from its own state whenever something changes, so edits by hand do not last; `werft cron` writes it again and prints it. The policy limits how far a release may jump on its own: `patch` goes from 1.4.2 to 1.4.3 but never to 1.5.0. An automatic update stops when commands in `werft.yml` changed and leaves a note in the journal instead.
 
 ## Plain git clones
 

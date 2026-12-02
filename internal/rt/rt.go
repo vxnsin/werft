@@ -1,5 +1,5 @@
-// Package rt starts and stops apps: as a systemd service, with docker compose
-// or not at all (none). The name rt avoids a clash with the runtime package.
+// Package rt starts and stops apps: as a systemd service, with docker compose,
+// in a screen session or not at all (none). The name rt avoids a clash with the runtime package.
 package rt
 
 import (
@@ -39,6 +39,8 @@ func For(typ string) (Runtime, error) {
 		return Systemd{}, nil
 	case "compose":
 		return Compose{}, nil
+	case "screen":
+		return Screen{}, nil
 	case "none", "":
 		return None{}, nil
 	}

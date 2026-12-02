@@ -16,8 +16,9 @@ import (
 )
 
 // Automatic updates are a decision of the server, not of the project: werft
-// auto stores a schedule per app and sets up a systemd timer that runs
-// "werft update <name> --auto". The output goes to the journal.
+// auto stores a schedule per app and sets up a systemd timer or a line in
+// /etc/cron.d/werft that runs "werft update <name> --auto". The output goes
+// to the journal either way (cron pipes it through logger).
 
 func autoUnit(name string) string { return "werft-auto-" + name }
 
@@ -46,10 +47,37 @@ func ParseSchedule(s string) (string, error) {
 	return s, nil
 }
 
-// AutoSet turns on automatic updates for apps.
-func (w *Werft) AutoSet(names []string, schedule, policy string) error {
+// ScheduleFor checks a schedule in the form the scheduler understands.
+func ScheduleFor(s, via string) (string, error) {
+	if via == "cron" {
+		return CronSchedule(s)
+	}
+	return ParseSchedule(s)
+}
+
+// DefaultVia is cron when the server has no systemd or an app already
+// updates through cron, otherwise a systemd timer.
+func (w *Werft) DefaultVia() string {
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return "cron"
+	}
+	apps, _ := w.Store.List()
+	for _, a := range apps {
+		if a.Auto.Cron() {
+			return "cron"
+		}
+	}
+	return "systemd"
+}
+
+// AutoSet turns on automatic updates for apps, through a systemd timer per
+// app or a line in /etc/cron.d/werft.
+func (w *Werft) AutoSet(names []string, schedule, policy, via string) error {
 	if policy == "" {
 		policy = "patch"
+	}
+	if via == "" {
+		via = w.DefaultVia()
 	}
 	var errs []error
 	for _, name := range names {
@@ -60,11 +88,22 @@ func (w *Werft) AutoSet(names []string, schedule, policy string) error {
 		}
 		st := w.UI.Step("auto", name)
 		a.Auto = &state.Auto{Schedule: schedule, Policy: policy}
+		if via == "cron" {
+			a.Auto.Via = "cron"
+		}
 		if err := w.Store.Save(a); err != nil {
 			errs = append(errs, w.fail(st, err))
 			continue
 		}
-		if err := w.writeTimer(name, schedule); err != nil {
+		if via == "cron" {
+			err = w.removeAuto(name)
+			if err == nil {
+				err = w.syncCron()
+			}
+		} else {
+			err = w.writeTimer(name, schedule)
+		}
+		if err != nil {
 			errs = append(errs, w.fail(st, err))
 			continue
 		}
@@ -72,7 +111,16 @@ func (w *Werft) AutoSet(names []string, schedule, policy string) error {
 		if a.Channel == "tags" {
 			result += " (" + policy + ")"
 		}
+		if via == "cron" {
+			result += " via cron"
+		}
 		st.OK(result)
+	}
+	if via != "cron" {
+		// An app that moved from cron to a timer leaves its cron line behind otherwise.
+		if err := w.syncCron(); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -98,6 +146,9 @@ func (w *Werft) AutoOff(names []string) error {
 		}
 		st.OK("off")
 	}
+	if err := w.syncCron(); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
 }
 
@@ -112,17 +163,23 @@ func (w *Werft) AutoList() error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(w.UI.Out, 0, 0, 3, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tSCHEDULE\tPOLICY\tNEXT RUN")
+	fmt.Fprintln(tw, "NAME\tSCHEDULE\tVIA\tPOLICY\tNEXT RUN")
 	for _, a := range apps {
 		if a.Auto == nil {
-			fmt.Fprintf(tw, "%s\toff\t\t\n", a.Name)
+			fmt.Fprintf(tw, "%s\toff\t\t\t\n", a.Name)
 			continue
 		}
 		policy := a.Auto.Policy
 		if a.Channel != "tags" {
 			policy = "every commit"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", a.Name, a.Auto.Schedule, policy, nextRun(a.Name))
+		via, next := "systemd", "-"
+		if a.Auto.Cron() {
+			via = "cron"
+		} else {
+			next = nextRun(a.Name)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Name, a.Auto.Schedule, via, policy, next)
 	}
 	return tw.Flush()
 }
@@ -166,12 +223,20 @@ func (w *Werft) AutoInteractive() error {
 		}
 	}
 
-	when := w.ask("When? A time like 02:00, a systemd calendar like Mon..Fri 04:00, or off", "02:00")
+	via := w.ask("Through cron or a systemd timer? cron or systemd", w.DefaultVia())
+	if via != "cron" && via != "systemd" {
+		return fmt.Errorf("%q: use cron or systemd", via)
+	}
+	example := "a systemd calendar like Mon..Fri 04:00"
+	if via == "cron" {
+		example = "a cron expression like 0 4 * * 1-5"
+	}
+	when := w.ask("When? A time like 02:00, "+example+", or off", "02:00")
 	if strings.EqualFold(when, "off") {
 		w.UI.Printf("\n")
 		return w.AutoOff(names)
 	}
-	schedule, err := ParseSchedule(when)
+	schedule, err := ScheduleFor(when, via)
 	if err != nil {
 		return err
 	}
@@ -186,7 +251,7 @@ func (w *Werft) AutoInteractive() error {
 		}
 	}
 	w.UI.Printf("\n")
-	return w.AutoSet(names, schedule, policy)
+	return w.AutoSet(names, schedule, policy, via)
 }
 
 func (w *Werft) ask(question, def string) string {
