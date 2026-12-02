@@ -60,11 +60,12 @@ exec sleep 300
 	defer s.Stop(c)
 
 	pidFile := filepath.Join(cur, "pid")
-	waitFor(t, "the second run", func() bool { _, err := os.Stat(pidFile); return err == nil })
+	waitFor(t, "the second run", 10*time.Second, func() bool { _, err := os.Stat(pidFile); return err == nil })
 	if got := s.Status(c); got != "running" {
 		t.Errorf("status: %s", got)
 	}
-	waitFor(t, "the log", func() bool {
+	// screen writes the log every second, not every ten (the default).
+	waitFor(t, "the log", 3*time.Second, func() bool {
 		b, _ := os.ReadFile(ScreenLog(c))
 		return strings.Contains(string(b), "exited with code 1") && strings.Count(string(b), "started hello there") == 2
 	})
@@ -86,12 +87,12 @@ exec sleep 300
 	}
 }
 
-func waitFor(t *testing.T, what string, ok func() bool) {
+func waitFor(t *testing.T, what string, limit time.Duration, ok func() bool) {
 	t.Helper()
-	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		if ok() {
 			return
 		}
 	}
-	t.Fatalf("waited in vain for %s", what)
+	t.Fatalf("waited %s in vain for %s", limit, what)
 }
