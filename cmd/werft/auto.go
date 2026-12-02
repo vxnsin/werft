@@ -36,14 +36,22 @@ func runAuto(w *app.Werft, fs *flag.FlagSet, args []string) error {
 	case "set", "on":
 		at := fs.String("at", "", "")
 		policy := fs.String("policy", "", "")
+		via := fs.String("via", "", "")
 		pos, err := parse(fs, rest, -1)
 		if err != nil {
 			return err
 		}
 		if *at == "" {
-			return usageError{"--at is missing, e.g. --at 02:00 or --at \"Mon..Fri 04:00\""}
+			return usageError{"--at is missing, e.g. --at 02:00, --at \"Mon..Fri 04:00\" or with --via cron --at \"0 4 * * 1-5\""}
 		}
-		schedule, err := app.ParseSchedule(*at)
+		switch *via {
+		case "":
+			*via = w.DefaultVia()
+		case "cron", "systemd":
+		default:
+			return usageError{"--via: cron or systemd"}
+		}
+		schedule, err := app.ScheduleFor(*at, *via)
 		if err != nil {
 			return err
 		}
@@ -56,7 +64,7 @@ func runAuto(w *app.Werft, fs *flag.FlagSet, args []string) error {
 		if err != nil {
 			return err
 		}
-		return w.AutoSet(names, schedule, *policy)
+		return w.AutoSet(names, schedule, *policy, *via)
 	}
 	return usageError{"werft auto: set, off or list"}
 }

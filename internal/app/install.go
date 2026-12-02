@@ -173,6 +173,7 @@ func (w *Werft) Install(o InstallOptions) error {
 		return err
 	}
 	done = true
+	w.syncCronWarn()
 
 	w.UI.Done("installed", since(began))
 	return nil

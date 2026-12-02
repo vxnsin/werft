@@ -178,6 +178,9 @@ func testWerft(base string) (*Werft, *bytes.Buffer) {
 		Layout: release.Layout{Root: filepath.Join(base, "apps")},
 		UI:     &ui.UI{Out: &out, Err: &out},
 		In:     bufio.NewReader(strings.NewReader("")),
+		Self:   "/usr/local/bin/werft",
+		// Never the real /etc/cron.d, even when the tests run on a server.
+		CronFile: filepath.Join(base, "cron.d", "werft"),
 	}, &out
 }
 

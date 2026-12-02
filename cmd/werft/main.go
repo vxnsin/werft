@@ -32,9 +32,12 @@ const usage = `werft installs your own projects from git and keeps them up to da
   werft uninstall <name> [--keep-data]
 
   werft auto                   choose which apps update on their own, and when
-  werft auto set <name...>|all --at 02:00 [--policy patch|minor|major]
+  werft auto set <name...>|all --at 02:00 [--policy patch|minor|major] [--via cron|systemd]
   werft auto off <name...>|all
   werft auto list
+
+  werft boot                   start screen apps that should run and do not
+  werft cron                   write /etc/cron.d/werft again and show it
 
   werft track <dir> [--name n] [--after "npm ci && npm run build"] [--restart unit]
   werft untrack <name>
@@ -211,6 +214,18 @@ func run(args []string) error {
 
 	case "auto":
 		return runAuto(w, fs, args)
+
+	case "boot":
+		if _, err := parse(fs, args, 0); err != nil {
+			return err
+		}
+		return w.Boot()
+
+	case "cron":
+		if _, err := parse(fs, args, 0); err != nil {
+			return err
+		}
+		return w.Cron()
 
 	case "track":
 		return runTrack(w, fs, args)

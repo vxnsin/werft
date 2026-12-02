@@ -95,9 +95,11 @@ func (w *Werft) Rollback(name, to string) error {
 	a.Previous = rest
 	a.PushPrevious(m.Update.KeepReleases)
 	a.Version, a.Commit, a.UpdatedAt, a.Runtime = target, commit, time.Now().UTC(), m.Runtime.Type
+	a.Stopped = false
 	if err := w.Store.Save(a); err != nil {
 		return err
 	}
+	w.syncCronWarn()
 	w.UI.Done("rolled back", since(began))
 	return nil
 }
@@ -260,6 +262,7 @@ func (w *Werft) Uninstall(name string, keepData bool) error {
 		return w.fail(st, err)
 	}
 	st.OK("removed")
+	w.syncCronWarn()
 	w.UI.Done("removed", "")
 	return nil
 }
@@ -343,8 +346,14 @@ func (w *Werft) Status(name string) error {
 		if a.Channel == "tags" {
 			auto += " (" + a.Auto.Policy + ")"
 		}
+		if a.Auto.Cron() {
+			auto += " via cron"
+		}
 	}
 	row("auto-update", auto)
+	if a.Stopped {
+		row("stopped", "by werft stop, werft boot leaves it alone")
+	}
 	w.UI.Printf("\n")
 	return nil
 }
@@ -372,6 +381,10 @@ func (w *Werft) Service(name, action string) error {
 		return w.fail(st, err)
 	}
 	st.OK("")
+	if stopped := action == "stop"; a.Stopped != stopped {
+		a.Stopped = stopped
+		return w.Store.Save(a)
+	}
 	return nil
 }
 
@@ -485,10 +498,13 @@ install:
 #   migrations: .werft/migrations
 
 runtime:
-  type: none           # systemd | compose | none
+  type: none           # systemd | compose | screen | none
   # systemd:
   #   exec: ./start.sh
   #   user: NAME
+  # screen:
+  #   exec: ./start.sh   # stays in the foreground, screen -r NAME to look
+  #   restart: on-failure
 
 # health:
 #   http: http://localhost:{{ .port }}/health

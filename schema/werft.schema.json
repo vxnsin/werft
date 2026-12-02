@@ -195,7 +195,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "type": { "enum": ["systemd", "compose", "none"], "default": "none" },
+        "type": { "enum": ["systemd", "compose", "screen", "none"], "default": "none" },
+        "screen": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "exec": { "type": "string", "default": "./start.sh", "description": "Start command, run with sh in current after the .env file is loaded. Must stay in the foreground." },
+            "session": { "type": "string", "description": "Name of the screen session, default: name." },
+            "user": { "type": "string", "description": "User the session runs as, created when needed. Default: root." },
+            "restart": { "enum": ["no", "always", "on-failure"], "default": "on-failure" },
+            "restart_sec": { "type": "integer", "minimum": 0, "default": 5 }
+          }
+        },
         "systemd": {
           "type": "object",
           "additionalProperties": false,

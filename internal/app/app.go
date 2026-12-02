@@ -36,6 +36,7 @@ type Werft struct {
 	Yes         bool // answer every confirmation with yes
 	Verbose     bool // show the output of steps live
 	Self        string
+	CronFile    string // /etc/cron.d/werft; empty leaves cron alone
 
 	held                    []string // ports held at warden for the app being worked on
 	wardenChecked, wardenUp bool
@@ -59,6 +60,7 @@ func FromEnv() *Werft {
 		In:          bufio.NewReader(os.Stdin),
 		Interactive: term.IsTerminal(int(os.Stdin.Fd())),
 		Self:        self,
+		CronFile:    DefaultCronFile,
 	}
 }
 
@@ -227,9 +229,14 @@ func (w *Werft) rtContext(name string, m *manifest.Manifest, data map[string]str
 // writeConfig writes the .env file and templates for a release.
 func (w *Werft) writeConfig(name, version string, m *manifest.Manifest, answers map[string]string) error {
 	group := ""
-	if m.Runtime.Type == "systemd" && m.Runtime.Systemd.User != "" {
-		// The group has to exist before it may read the .env file.
+	switch m.Runtime.Type {
+	case "systemd":
 		group = m.Runtime.Systemd.User
+	case "screen":
+		group = m.Runtime.Screen.User
+	}
+	if group != "" {
+		// The group has to exist before it may read the .env file.
 		if err := rt.EnsureUser(group); err != nil {
 			return err
 		}
@@ -394,6 +401,12 @@ func runtimeLabel(name string, m *manifest.Manifest) string {
 		return u + ".service"
 	case "compose":
 		return m.Runtime.Compose.File
+	case "screen":
+		s := m.Runtime.Screen.Session
+		if s == "" {
+			s = name
+		}
+		return "screen " + s
 	}
 	return m.Runtime.Type
 }

@@ -41,6 +41,9 @@ type App struct {
 	// Auto is the schedule for automatic updates, set on the server with werft auto.
 	Auto *Auto `json:"auto,omitempty"`
 
+	// Stopped is set by werft stop, so werft boot leaves the app alone.
+	Stopped bool `json:"stopped,omitempty"`
+
 	// Kind is "git" for a plain repository added with werft track; such an app
 	// has no werft.yml and is updated in place with git pull.
 	Kind    string `json:"kind,omitempty"`
@@ -80,9 +83,13 @@ func (a *App) PushPrevious(keep int) {
 
 // Auto is when and how far an app is updated on its own.
 type Auto struct {
-	Schedule string `json:"schedule"` // systemd OnCalendar
-	Policy   string `json:"policy"`   // patch, minor or major
+	Schedule string `json:"schedule"`      // systemd OnCalendar, or a cron expression with Via cron
+	Policy   string `json:"policy"`        // patch, minor or major
+	Via      string `json:"via,omitempty"` // systemd (also when empty) or cron
 }
+
+// Cron tells whether the schedule lives in /etc/cron.d/werft.
+func (a *Auto) Cron() bool { return a != nil && a.Via == "cron" }
 
 type Store struct{ Home string }
 

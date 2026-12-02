@@ -15,7 +15,7 @@ JSON schema: https://raw.githubusercontent.com/vxnsin/werft/main/schema/werft.sc
 Find out, from the code and not from guesses:
 
 - **How it is built**: `package.json` scripts, `requirements.txt` / `pyproject.toml`, `go.mod`, `Cargo.toml`, a `Dockerfile` or `docker-compose.yml`, existing install scripts (`install.sh`, `setup.py`, `*.ps1`). Existing install scripts are the best source for the build steps.
-- **How it runs**: a long-running server (systemd), several containers (compose), or nothing that runs (static site, CLI tool: `none`).
+- **How it runs**: a long-running server (systemd), several containers (compose), a `start.sh` that should run in a screen session (screen, when the server is run that way), or nothing that runs (static site, CLI tool: `none`).
 - **What it needs to be configured**: `.env.example`, `config.example.*`, `os.getenv` / `process.env` calls, settings files. Every value a person has to choose becomes a question. Secrets the app can make up itself (session keys, internal tokens) become `generate: random(32)`.
 - **What must survive updates**: database files, uploads, caches the user cares about. These go into `shared`.
 - **How to tell it works**: a health or status endpoint, or a command. If there is none, use the main page (`http: http://localhost:{{ .port }}/`).

@@ -103,6 +103,7 @@ func (w *Werft) Untrack(name string) error {
 	if err := w.Store.Remove(name, false); err != nil {
 		return err
 	}
+	w.syncCronWarn()
 	w.UI.Done("untracked", "")
 	w.UI.Note("%s stays as it is", a.Dir)
 	return nil

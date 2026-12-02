@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"strings"
 	"text/template"
 
@@ -131,6 +132,16 @@ type Runtime struct {
 	Type    string  `yaml:"type"`
 	Systemd Systemd `yaml:"systemd"`
 	Compose Compose `yaml:"compose"`
+	Screen  Screen  `yaml:"screen"`
+}
+
+// Screen runs the start command in a detached screen session.
+type Screen struct {
+	Exec       string `yaml:"exec"`
+	Session    string `yaml:"session"`
+	User       string `yaml:"user"`
+	Restart    string `yaml:"restart"`
+	RestartSec int    `yaml:"restart_sec"`
 }
 
 type Systemd struct {
@@ -220,6 +231,15 @@ func (m *Manifest) applyDefaults() {
 	if m.Runtime.Systemd.RestartSec == 0 {
 		m.Runtime.Systemd.RestartSec = 5
 	}
+	if m.Runtime.Screen.Exec == "" {
+		m.Runtime.Screen.Exec = "./start.sh"
+	}
+	if m.Runtime.Screen.Restart == "" {
+		m.Runtime.Screen.Restart = "on-failure"
+	}
+	if m.Runtime.Screen.RestartSec == 0 {
+		m.Runtime.Screen.RestartSec = 5
+	}
 	if m.Runtime.Compose.File == "" {
 		m.Runtime.Compose.File = "docker-compose.yml"
 	}
@@ -252,4 +272,21 @@ func Render(text string, data map[string]string) (string, error) {
 		return "", err
 	}
 	return b.String(), nil
+}
+
+// StartScript is the project file a start command runs, like start.sh in
+// "./start.sh --port 8080", or "" when it starts a program from PATH.
+func StartScript(exec string) string {
+	fields := strings.Fields(exec)
+	if len(fields) > 1 && (fields[0] == "sh" || fields[0] == "bash") {
+		fields = fields[1:]
+	}
+	if len(fields) == 0 || strings.Contains(fields[0], "{{") || path.IsAbs(fields[0]) {
+		return ""
+	}
+	f := path.Clean(fields[0])
+	if strings.HasPrefix(f, "..") || (!strings.Contains(fields[0], "/") && !strings.HasSuffix(f, ".sh")) {
+		return ""
+	}
+	return f
 }
